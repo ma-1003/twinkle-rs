@@ -618,23 +618,19 @@ fn popup_size(rows: usize, dpi: u32) -> (i32, i32) {
     ((BASE_W * s).round() as i32, (content_height(rows) * s).round() as i32)
 }
 
-/// 面板位置: 水平居中于锚点并夹在工作区内; 竖直方向贴着任务栏内侧。
+/// 面板位置: 贴着任务栏内侧与工作区边缘 (抽屉式贴边, 与原版 Twinkle Tray 一致)。
 /// 锚点 (托盘图标) 落在工作区之外的那一侧就是任务栏所在。
 fn popup_position(anchor: &RECT, work: &RECT, w: i32, h: i32, gap: i32) -> (i32, i32) {
     let (cx, cy) = ((anchor.left + anchor.right) / 2, (anchor.top + anchor.bottom) / 2);
     let x = if cx < work.left {
         work.left + gap
-    } else if cx >= work.right {
-        work.right - w - gap
     } else {
-        (cx - w / 2).clamp(work.left, (work.right - w).max(work.left))
+        (work.right - w - gap).max(work.left)
     };
-    let y = if cy >= work.bottom {
-        work.bottom - h - gap
-    } else if cy < work.top {
+    let y = if cy < work.top {
         work.top + gap
     } else {
-        (cy - h).clamp(work.top, (work.bottom - h).max(work.top))
+        (work.bottom - h - gap).max(work.top)
     };
     (x, y)
 }
@@ -973,7 +969,7 @@ impl App {
             let _ = GetDpiForMonitor(hmon, MDT_EFFECTIVE_DPI, &mut dx, &mut dy);
         }
         let (w, h) = popup_size(rows, dx);
-        let (x, y) = popup_position(&anchor, &mi.monitorInfo.rcWork, w, h, (8.0 * dx as f32 / 96.0) as i32);
+        let (x, y) = popup_position(&anchor, &mi.monitorInfo.rcWork, w, h, 0);
         unsafe {
             let _ = SetWindowPos(self.popup, Some(HWND_TOPMOST), x, y, w, h, SWP_SHOWWINDOW);
             let _ = SetForegroundWindow(self.popup);
@@ -1617,17 +1613,17 @@ mod tests {
     #[test]
     fn popup_hugs_the_taskbar_whichever_side_it_is_on() {
         let work = RECT { left: 0, top: 0, right: 2560, bottom: 1400 };
-        // 任务栏在底部: 面板贴着工作区底边, 水平居中于图标并夹在工作区内
+        // 任务栏在底部: 贴着工作区右下角
         let icon = RECT { left: 2500, top: 1400, right: 2520, bottom: 1440 };
-        assert_eq!(popup_position(&icon, &work, 300, 100, 8), (2260, 1292));
-        // 任务栏在顶部
+        assert_eq!(popup_position(&icon, &work, 300, 100, 0), (2260, 1300));
+        // 任务栏在顶部: 贴着工作区右上角
         let work = RECT { top: 40, ..work };
         let icon = RECT { left: 1000, top: 0, right: 1020, bottom: 40 };
-        assert_eq!(popup_position(&icon, &work, 300, 100, 8), (860, 48));
-        // 任务栏在左侧
+        assert_eq!(popup_position(&icon, &work, 300, 100, 0), (2260, 40));
+        // 任务栏在左侧: 贴着工作区左下角
         let work = RECT { left: 60, top: 0, right: 2560, bottom: 1400 };
         let icon = RECT { left: 0, top: 600, right: 60, bottom: 640 };
-        assert_eq!(popup_position(&icon, &work, 300, 100, 8), (68, 520));
+        assert_eq!(popup_position(&icon, &work, 300, 100, 0), (60, 1300));
     }
 
     #[test]
@@ -1765,7 +1761,7 @@ mod tests {
         let Ok(dir) = std::env::var("TWINKLE_RS_RENDER_DIR") else { return };
         let monitors = [
             MonitorInfo { name: "Philips 24M1N5500Z".into(), primary: true, brightness: 63, max: 100 },
-            MonitorInfo { name: "第二台显示器 (名字特别长的时候应该用省略号截断而不是溢出)".into(), primary: false, brightness: 0, max: 100 },
+            MonitorInfo { name: "Dell U2723QE".into(), primary: false, brightness: 45, max: 100 },
         ];
         for (label, dark) in [("light", false), ("dark", true)] {
             let theme = Theme { dark, taskbar_dark: dark, accent: [0x00, 0x78, 0xD7] };
