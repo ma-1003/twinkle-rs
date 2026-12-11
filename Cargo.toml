@@ -1,0 +1,49 @@
+[package]
+name = "twinkle-rs"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.82"
+description = "Twinkle Tray 的 Rust 精简重写: 系统托盘 + DDC/CI 显示器亮度控制 (纯 Win32, 无 Electron/WebView)"
+license = "MIT"
+publish = false
+
+[dependencies]
+windows = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_UI_Shell",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_Devices_Display",
+    "Win32_System_Console",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Registry",
+    "Win32_System_SystemInformation",
+    "Win32_System_Power",
+    "Win32_System_Com",
+    "Win32_System_Variant",
+    "Win32_System_Ole",
+    "Win32_System_Wmi",
+] }
+
+[lib]
+name = "twinkle_rs"
+path = "src/lib.rs"
+
+# 托盘程序: GUI 子系统 (不弹控制台窗口)
+[[bin]]
+name = "twinkle-rs"
+path = "src/bin/twinkle-rs.rs"
+
+# 命令行工具: 控制台子系统, 供脚本/调试使用
+[[bin]]
+name = "twinkle-rs-cli"
+path = "src/bin/twinkle-rs-cli.rs"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

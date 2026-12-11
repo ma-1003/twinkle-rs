@@ -1,0 +1,10 @@
+# 项目内 cargo 配置: 仅对本工程生效, 不改全局 ~/.cargo/config.toml
+# 原因: 本机直连 static.crates.io 很慢 (~25KB/s), 走中科大镜像
+[source.crates-io]
+replace-with = "ustc"
+
+[source.ustc]
+registry = "sparse+https://mirrors.ustc.edu.cn/crates.io-index/"
+
+[net]
+git-fetch-with-cli = true
