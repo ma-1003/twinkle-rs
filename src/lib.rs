@@ -15,5 +15,6 @@
 pub mod autostart;
 pub mod cli;
 pub mod ddc;
+pub mod i18n;
 pub mod theme;
 pub mod tray;

@@ -546,6 +546,7 @@ pub fn enumerate() -> Vec<Monitor> {
         let mut hmons: Vec<HMONITOR> = Vec::new();
         let _ = EnumDisplayMonitors(None, None, Some(collect_monitor), LPARAM(&mut hmons as *mut _ as isize));
 
+        let disp_word = crate::i18n::current().display;
         let mut out = Vec::new();
         let mut seen_wmi = vec![false; wmis.len()];
 
@@ -578,7 +579,7 @@ pub fn enumerate() -> Vec<Monitor> {
                 if let Some(hdr) = hdrs.iter().find(|h| h.key.eq_ignore_ascii_case(&dev.key) || h.gdi == gdi) {
                     let name = friendly_name(&dev.key)
                         .or_else(|| (!hdr.friendly.is_empty()).then_some(hdr.friendly.clone()))
-                        .unwrap_or_else(|| format!("显示器 {}", out.len() + 1));
+                        .unwrap_or_else(|| format!("{disp_word} {}", out.len() + 1));
                     out.push(Monitor {
                         id: dev.key.clone(),
                         name: format!("{name} (HDR)"),
@@ -612,7 +613,7 @@ pub fn enumerate() -> Vec<Monitor> {
                 if let Some((vcp, initial, max)) = probe_brightness(handle.0) {
                     out.push(Monitor {
                         id: dev.key.clone(),
-                        name: friendly_name(&dev.key).unwrap_or_else(|| format!("显示器 {}", out.len() + 1)),
+                        name: friendly_name(&dev.key).unwrap_or_else(|| format!("{disp_word} {}", out.len() + 1)),
                         gdi: gdi.clone(),
                         primary,
                         vcp,
@@ -624,7 +625,7 @@ pub fn enumerate() -> Vec<Monitor> {
                     if max > min {
                         out.push(Monitor {
                             id: dev.key.clone(),
-                            name: friendly_name(&dev.key).unwrap_or_else(|| format!("显示器 {}", out.len() + 1)),
+                            name: friendly_name(&dev.key).unwrap_or_else(|| format!("{disp_word} {}", out.len() + 1)),
                             gdi: gdi.clone(),
                             primary,
                             vcp: vcp::LUMINANCE,

@@ -51,6 +51,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use crate::autostart;
 use crate::ddc::{self, Monitor};
+use crate::i18n::{self, Strings};
 use crate::theme::{self, bgra, colorref, fill_sdf, Palette, Rgb, Theme};
 
 const CLASS_MAIN: PCWSTR = w!("TwinkleRsMain");
@@ -122,7 +123,6 @@ const FONT_PX: i32 = 14;
 const VALUE_FONT_PX: i32 = 18;
 const ICON_PX: i32 = 22;
 const NAME_ICON_PX: i32 = 16;
-const TITLE: &str = "调整亮度";
 /// Windows 自带的图标字体: 设置齿轮、显示器等字形
 const ICON_FONT: &str = "Segoe MDL2 Assets";
 
@@ -558,6 +558,7 @@ struct App {
     tx: Sender<Job>,
     shared: Arc<Mutex<Shared>>,
     theme: Theme,
+    strings: &'static Strings,
     canvas: Option<Canvas>,
     /// 鼠标悬停的元素
     hover: Hover,
@@ -653,14 +654,15 @@ fn slider_percent(x: i32, x0: i32, x1: i32) -> u32 {
 }
 
 /// 托盘提示文字: 显示器名 + 亮度百分比。
-fn tooltip(monitors: &[MonitorInfo], loaded: bool) -> String {
+fn tooltip(monitors: &[MonitorInfo], loaded: bool, strings: &Strings) -> String {
     if monitors.is_empty() {
-        return format!("Twinkle RS — {}", if loaded { "未检测到支持 DDC/CI 的显示器" } else { "正在检测显示器…" });
+        return format!("Twinkle RS — {}", if loaded { strings.no_displays } else { strings.detecting });
     }
     let list: Vec<String> = monitors.iter().map(|m| format!("{} {}%", m.name, m.percent())).collect();
     format!("Twinkle RS — {}", list.join(" | "))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn draw(
     cv: &mut Canvas,
     dpi: u32,
@@ -670,6 +672,7 @@ fn draw(
     press: Option<HeaderButton>,
     drag: Option<usize>,
     theme: &Theme,
+    strings: &Strings,
 ) {
     let (w, h) = (cv.w, cv.h);
     let (wu, hu) = (w as usize, h as usize);
@@ -766,7 +769,7 @@ fn draw(
             right: ((BASE_W - PAD - 56.0) * s) as i32,
             bottom: ((PAD + TITLE_H) * s) as i32,
         };
-        text(TITLE, title_rc, pal.text, DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_NOPREFIX);
+        text(strings.title, title_rc, pal.text, DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_NOPREFIX);
 
         // 右上角按钮
         SelectObject(cv.dc, if cv.icons { cv.fonts.icon.into() } else { cv.fonts.title.into() });
@@ -791,7 +794,7 @@ fn draw(
 
         if monitors.is_empty() {
             SelectObject(cv.dc, cv.fonts.name.into());
-            let msg = if loaded { "未检测到支持 DDC/CI 的显示器" } else { "正在检测显示器…" };
+            let msg = if loaded { strings.no_displays } else { strings.detecting };
             let rc = RECT {
                 left: (PAD * s) as i32,
                 top: (top_dip * s) as i32,
@@ -870,7 +873,7 @@ impl App {
 
     /// 添加托盘图标 (首次启动, 或 explorer 重启之后)。返回是否添加成功。
     fn add_tray(&mut self) -> bool {
-        let tip_text = with_shared(&self.shared, |s| tooltip(&s.monitors, s.loaded));
+        let tip_text = with_shared(&self.shared, |s| tooltip(&s.monitors, s.loaded, self.strings));
         let mut tip = [0u16; 128];
         write_wide(&mut tip, &tip_text);
         let mut d = self.nid();
@@ -893,7 +896,7 @@ impl App {
     }
 
     fn update_tip(&self) {
-        let tip_text = with_shared(&self.shared, |s| tooltip(&s.monitors, s.loaded));
+        let tip_text = with_shared(&self.shared, |s| tooltip(&s.monitors, s.loaded, self.strings));
         let mut tip = [0u16; 128];
         write_wide(&mut tip, &tip_text);
         let mut d = self.nid();
@@ -1060,12 +1063,12 @@ impl App {
             let mut pt = POINT::default();
             let _ = GetCursorPos(&mut pt);
             let Ok(menu) = CreatePopupMenu() else { return };
-            let _ = AppendMenuW(menu, MF_STRING, CMD_REFRESH, &HSTRING::from("刷新显示器(&R)"));
-            let _ = AppendMenuW(menu, MF_STRING, CMD_SLEEP, &HSTRING::from("关闭显示器(&O)"));
+            let _ = AppendMenuW(menu, MF_STRING, CMD_REFRESH, &HSTRING::from(self.strings.refresh));
+            let _ = AppendMenuW(menu, MF_STRING, CMD_SLEEP, &HSTRING::from(self.strings.turn_off));
             let flags = MF_STRING | if autostart::enabled() { MF_CHECKED } else { MF_UNCHECKED };
-            let _ = AppendMenuW(menu, flags, CMD_AUTOSTART, &HSTRING::from("开机启动(&S)"));
+            let _ = AppendMenuW(menu, flags, CMD_AUTOSTART, &HSTRING::from(self.strings.autostart));
             let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
-            let _ = AppendMenuW(menu, MF_STRING, CMD_QUIT, &HSTRING::from("退出(&X)"));
+            let _ = AppendMenuW(menu, MF_STRING, CMD_QUIT, &HSTRING::from(self.strings.quit));
             // 弹出菜单的窗口需要处于前台, 否则在别处点击时菜单不会自动消失
             let _ = SetForegroundWindow(self.main);
             let cmd = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, None, self.main, None).0 as usize;
@@ -1236,7 +1239,7 @@ impl App {
             }
             let (monitors, loaded) = with_shared(&self.shared, |s| (s.monitors.clone(), s.loaded));
             if let Some(cv) = self.canvas.as_mut() {
-                draw(cv, dpi, &monitors, loaded, self.hover, self.press, self.drag, &self.theme);
+                draw(cv, dpi, &monitors, loaded, self.hover, self.press, self.drag, &self.theme, self.strings);
                 unsafe {
                     let _ = BitBlt(hdc, 0, 0, w, h, Some(cv.dc), 0, 0, SRCCOPY);
                 }
@@ -1544,6 +1547,7 @@ pub fn run() -> Result<(), String> {
                 tx,
                 shared,
                 theme,
+                strings: i18n::current(),
                 canvas: None,
                 hover: Hover::Nothing,
                 press: None,
@@ -1601,13 +1605,14 @@ mod tests {
 
     #[test]
     fn tooltip_lists_every_monitor() {
+        let s = i18n::by_code("zh_Hans");
         let monitors = vec![
             MonitorInfo { name: "A".into(), primary: true, brightness: 63, max: 100 },
             MonitorInfo { name: "B".into(), primary: false, brightness: 128, max: 256 },
         ];
-        assert_eq!(tooltip(&monitors, true), "Twinkle RS — A 63% | B 50%");
-        assert_eq!(tooltip(&[], true), "Twinkle RS — 未检测到支持 DDC/CI 的显示器");
-        assert_eq!(tooltip(&[], false), "Twinkle RS — 正在检测显示器…");
+        assert_eq!(tooltip(&monitors, true, s), "Twinkle RS — A 63% | B 50%");
+        assert_eq!(tooltip(&[], true, s), format!("Twinkle RS — {}", s.no_displays));
+        assert_eq!(tooltip(&[], false, s), format!("Twinkle RS — {}", s.detecting));
     }
 
     #[test]
@@ -1693,6 +1698,7 @@ mod tests {
                 tx,
                 shared,
                 theme: Theme::load(),
+                strings: i18n::by_code("zh_Hans"),
                 canvas: None,
                 hover: Hover::Nothing,
                 press: None,
@@ -1767,7 +1773,7 @@ mod tests {
             let theme = Theme { dark, taskbar_dark: dark, accent: [0x00, 0x78, 0xD7] };
             let (w, h) = popup_size(monitors.len(), 120);
             let mut cv = Canvas::new(w, h, 120).expect("创建离屏画布失败");
-            draw(&mut cv, 120, &monitors, true, Hover::Nothing, None, Some(0), &theme);
+            draw(&mut cv, 120, &monitors, true, Hover::Nothing, None, Some(0), &theme, i18n::by_code("zh_Hans"));
             let px = unsafe { std::slice::from_raw_parts(cv.px, (w * h) as usize) };
             write_bmp(&std::path::Path::new(&dir).join(format!("popup_{label}.bmp")), w, h, px);
             // 边框内侧一点的像素应当正好是背景色

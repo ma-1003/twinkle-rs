@@ -1,5 +1,6 @@
 /target/
 /target-pkg/
+/target-icon/
 **/*.rs.bk
 *.pdb
 .DS_Store
